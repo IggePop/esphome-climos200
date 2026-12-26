@@ -78,6 +78,8 @@ CONF_SUMMER_THRESHOLD = "summer_threshold"
 CONF_SUMMER_MIN_OUTSIDE = "summer_min_outside"
 # Rohwert Objekt 0x44, Bedeutung unbekannt (keine Drehzahl, reagiert nicht auf die Stufe)
 CONF_FAN_LEVEL_RAW = "fan_level_raw"
+# Rohwert Objekt 0x08 ("Anlage an"). Neben 0/1 kommt auch 3 vor (Bedeutung offen), daher ungefiltert
+CONF_SYSTEM_ON_RAW = "system_on_raw"
 CONF_SUMMER_HYSTERESIS = "summer_hysteresis"
 CONF_ERROR_CODE = "error_code"
 # Freigabe der Sommerlüftung (Objekt 0x1B Bit 7), nur im Komplett-Abzug
@@ -203,6 +205,11 @@ CONFIG_SCHEMA = cv.Schema(
             accuracy_decimals=0,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
+        cv.Optional(CONF_SYSTEM_ON_RAW): sensor.sensor_schema(
+            accuracy_decimals=0,
+            icon="mdi:numeric",
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
         cv.Optional(CONF_FAN_LEVEL_RAW): sensor.sensor_schema(
             accuracy_decimals=0,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
@@ -253,6 +260,7 @@ async def to_code(config):
         (CONF_SUMMER_THRESHOLD, var.set_summer_threshold_sensor),
         (CONF_SUMMER_MIN_OUTSIDE, var.set_summer_min_outside_sensor),
         (CONF_FAN_LEVEL_RAW, var.set_fan_level_raw_sensor),
+        (CONF_SYSTEM_ON_RAW, var.set_system_on_raw_sensor),
         (CONF_SUMMER_HYSTERESIS, var.set_summer_hysteresis_sensor),
         (CONF_ERROR_CODE, var.set_error_code_sensor),
         (CONF_BOOST_DURATION, var.set_boost_duration_sensor),

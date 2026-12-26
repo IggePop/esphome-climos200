@@ -420,6 +420,7 @@ void Climos::dump_config() {
   LOG_SENSOR("  ", "Schwelle Sommerlüftung", summer_threshold_sensor_);
   LOG_SENSOR("  ", "Min. Außenluft Sommerlüftung", summer_min_outside_sensor_);
   LOG_SENSOR("  ", "Rohwert 0x44", fan_level_raw_sensor_);
+  LOG_SENSOR("  ", "Rohwert 0x08", system_on_raw_sensor_);
   LOG_SENSOR("  ", "Hysterese Sommerlüftung", summer_hysteresis_sensor_);
   LOG_SENSOR("  ", "Fehlercode", error_code_sensor_);
   for (uint8_t i = 0; i < NUM_FAN_STAGES; i++) {
@@ -629,8 +630,71 @@ void Climos::parse_records_(const uint8_t *payload, size_t size) {
       return;
     }
     remember_setting_(id, payload + pos + 2, length);
+    log_unknown_change_(id, payload + pos + 2, length);
     handle_object_(id, payload + pos + 2, length);
     pos += 2 + length;
+  }
+}
+
+// Register, deren Bedeutung bekannt ist und die ausgewertet werden (oder rauschen). Alle anderen werden bei
+// jeder Wertänderung geloggt, um noch unbekannte Werte (z. B. Volumenstrom, Drehzahl, Leistung) zu finden.
+static bool is_decoded_register(uint16_t id) {
+  if (id >= 0x0064 && id <= 0x0078)  // Wochenprogramm
+    return true;
+  if (id >= 0x002E && id <= 0x0033)  // Leistung und Disbalance der Stufen
+    return true;
+  if (id >= 0x004A && id <= 0x004C)  // Frostschutzschwellen
+    return true;
+  if (id >= 0x0081 && id <= 0x0085)  // Temperaturen, Betriebszeit Lüfter
+    return true;
+  switch (id) {
+    case 0x0000:  // BUS-Version
+    case 0x0001:  // Datum
+    case 0x0002:  // Uhrzeit
+    case 0x0003:  // Artikelnummer Master
+    case 0x0007:  // Anlage an/aus (Befehl)
+    case 0x0008:  // Anlage an (eigene Log-Zeile)
+    case 0x000A:  // letzte Meldung
+    case 0x000B:
+    case 0x000C:
+    case 0x000D:  // Artikelnummer Bedienteil
+    case 0x000E:  // Fehlercode
+    case 0x0019:  // Artikelnummer Lüftergerät
+    case 0x001A:  // Status Lüftergerät
+    case 0x001B:  // Freigaben
+    case 0x0026:  // Betriebszeit
+    case 0x0027:  // gefahrene Stufe
+    case 0x0028:  // Betriebsart
+    case 0x0029:  // Rückfall-Betriebsart
+    case 0x003B:  // Dauer Stoßlüftung
+    case 0x003C:  // Laufzeit Abwesend
+    case 0x003D:  // Filter-Intervall
+    case 0x003E:  // Filter-Restlaufzeit (zählt minütlich)
+    case 0x0041:  // t_som
+    case 0x0043:  // H_som
+    case 0x0047:  // minimale Zuluft
+    case 0x0049:  // inaktiv unter
+    case 0x0055:  // Stellwert 0-10-V-Eingang (rauscht)
+    case 0x0062:  // Vorschau beim Einstellen der Stufen
+    case 0x007B:  // Frostschutz-Art
+      return true;
+    default:
+      return false;
+  }
+}
+
+void Climos::log_unknown_change_(uint16_t id, const uint8_t *value, uint8_t length) {
+  if (is_decoded_register(id))
+    return;
+  std::vector<uint8_t> current(value, value + length);
+  auto it = unknown_values_.find(id);
+  if (it == unknown_values_.end()) {
+    ESP_LOGI(TAG, "Register 0x%02X erstmals (nach Poll %02X): %s", id, last_polled_, to_hex_(value, length).c_str());
+    unknown_values_.emplace(id, std::move(current));
+  } else if (it->second != current) {
+    ESP_LOGI(TAG, "Register 0x%02X geändert (nach Poll %02X): %s-> %s", id, last_polled_,
+             to_hex_(it->second.data(), it->second.size()).c_str(), to_hex_(value, length).c_str());
+    it->second = std::move(current);
   }
 }
 
@@ -694,6 +758,14 @@ void Climos::handle_object_(uint16_t id, const uint8_t *value, uint8_t length) {
       publish_if_changed_(exhaust_fan_binary_sensor_, value[0] & STATUS_EXHAUST_FAN);
       break;
     case OBJ_SYSTEM_ON:
+      // Neben 0 (aus) und 1 (an) kommt laut climos-exporter auch 3 vor. Jede Änderung loggen, um den Anlass zu finden.
+      if (value[0] != system_on_raw_last_) {
+        if (system_on_raw_last_ != 0xFFFF)
+          ESP_LOGI(TAG, "0x08 (Anlage an) geändert: %u -> %u", static_cast<unsigned int>(system_on_raw_last_),
+                   static_cast<unsigned int>(value[0]));
+        system_on_raw_last_ = value[0];
+      }
+      publish_if_changed_(system_on_raw_sensor_, value[0]);
       publish_if_changed_(system_on_binary_sensor_, value[0] != 0);
       break;
     case OBJ_SUMMER_THRESHOLD:

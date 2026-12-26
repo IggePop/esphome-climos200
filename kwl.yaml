@@ -794,6 +794,13 @@ climos:
     web_server:
       sorting_group_id: grp_diagnose
       sorting_weight: 60
+  # Diagnose: Rohwert von 0x08 ("Anlage an"): 0 aus, 1 an, 3 laut climos-exporter auch möglich (Bedeutung
+  # offen). Jede Änderung steht zusätzlich im Log ("0x08 (Anlage an) geändert: 1 -> 3").
+  system_on_raw:
+    name: "Rohwert 0x08"
+    web_server:
+      sorting_group_id: grp_diagnose
+      sorting_weight: 65
   # Nur im Komplett-Abzug: Hysterese H_som und Haken "Sommerlüftung aktiv" im Bedienteil
   summer_hysteresis:
     id: sommer_hysterese

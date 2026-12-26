@@ -1,8 +1,9 @@
 # Busprotokoll Climos 200 (RS485)
 
-Alles hier stammt aus eigenen Mitschnitten an einer Climos F 200 mit Bedienteil (Stand 2026-11).
+Alles hier stammt aus eigenen Mitschnitten an einer Climos F 200 mit Bedienteil, ohne Defroster (Stand 2026-12).
 Das [Protokoll-Dokument von chr-fritz](https://github.com/chr-fritz/climos-exporter/blob/main/docs/protocol.md)
-beschreibt ein anderes Gerät und weicht in Details ab (z. B. beim 9. Bit).
+beschreibt dieselbe Baureihe mit Defroster; was dort anders oder nur dort steht, fasst der Abschnitt
+[Abgleich mit climos-exporter](#abgleich-mit-climos-exporter) zusammen.
 
 ## Physik
 
@@ -172,8 +173,7 @@ Einzeln gesendet wie vom Bedienteil, jedes Frame quittiert das Lüftergerät (`8
 - Beim Einstellen des Filter-Intervalls sendet das Bedienteil jeden Wert einzeln als 0x3D. Die Restlaufzeit
   bleibt dabei stehen (nach Intervall 40 Tage blieb sie bei 179 Tagen). Erst der Reset setzt 0x3E.
 - Die Frostschutz-Seite zeigt eco, sicher, Feuchte-WT, min. Zuluft und sendet dabei 0x4B, 0x4A, 0x4C, 0x47.
-  Die Werte passen zur Werkseinstellung laut Anleitung. Die Vermutung „0x4A = eco“ (auch in climos-exporter)
-  war falsch.
+  Die Werte passen zur Werkseinstellung laut Anleitung. Die frühere Vermutung „0x4A = eco“ war falsch.
 
 ## Datum und Uhrzeit (Objekte 0x01, 0x02)
 
@@ -301,23 +301,34 @@ Zeitdauern (5 Byte): `[Minuten][Stunden][Tage lo][Tage hi][Jahre]`, Jahr = 365 T
 
 ## Abgleich mit climos-exporter
 
-[chr-fritz/climos-exporter](https://github.com/chr-fritz/climos-exporter) beschreibt dasselbe Gerät (CLIMOS F 200,
-Bus-Version 1.7.1, gleiche Artikelnummern von Bedienteil und Lüftergerät) aus reinem Mitlesen über einen
-USB-Adapter. Kern des Protokolls stimmt überein: Frame-Aufbau, CRC, Adressen, Record-Format, Temperaturen,
-Einstellwerte, Wochenprogramm. Abweichungen in der Deutung:
+[chr-fritz/climos-exporter](https://github.com/chr-fritz/climos-exporter) beschreibt dieselbe Baureihe (CLIMOS F 200,
+Bus-Version 1.7.1) aus reinem Mitlesen über einen USB-Adapter. Die Anlagen unterscheiden sich: Dort ist ein
+PTC-Defroster an Adresse 09 eingebaut und der Master hat den Stand `SWZ0024B32B`. Hier gibt es keinen Defroster,
+der Master hat den Stand `SWZ0024B32A`.
+
+Der Kern des Protokolls stimmt überein: Frame-Aufbau, CRC, Adressen, Record-Format, Temperaturen, Einstellwerte,
+Wochenprogramm. Die früheren Abweichungen hat climos-exporter nach dem Austausch in
+[Issue #120](https://github.com/chr-fritz/climos-exporter/issues/120) übernommen (v0.5.0 und v0.5.3):
+
+- 9. Bit auf Byte 0 und 1 sowie Senden im Fenster nach `01 FF 84 00` (mit Verweis auf dieses Repository)
+- Frames mit erstem Byte `00` sind echt: Zeit-Frame und Echo des Masters. Die vielen `00` dort kamen von der
+  Paritätsprüfung des seriellen Treibers (`INPCK` ohne `IGNPAR`/`PARMRK` macht aus jedem Fehlerzeichen `00`),
+  nicht vom fehlenden Bias. Ohne die Prüfung kommen dort alle Frames heil an.
+- `86`/`87` als Zustellquittung, 0x01/0x02 mit 4 bzw. 3 Byte und Montag = 0, 0x27 als gefahrene Stufe,
+  0x62 als Vorschau, 0x03 als Artikelnummer des Masters, Bitreihenfolge im Wochenprogramm (erste Viertelstunde
+  in den unteren Bits, `00` = aus)
+
+Nur hier beschrieben oder noch abweichend:
 
 | Thema | climos-exporter | hier |
 |---|---|---|
-| 9. Bit | nur auf dem ersten Byte | auf Byte 0 **und** 1 (gemessen und beim Senden geprüft) |
-| Erstes Byte `00` | Leitungsstörung (ohne Bias), wird zu `01` „repariert“ | echt: Zeit-Frame `00 00 00 0E …` und Echo des Masters `00 00 85 …` |
-| Befehl `00` (Zeit-Frame) | nicht beschrieben | alle 5 s, Datum 0x01, Uhrzeit 0x02, 0x04 |
-| `86`/`87` | ungeklärt, nur 14 % passen zur CRC des vorigen Frames | Zustellquittung mit der CRC des empfangenen Frames, für jedes eigene Frame bestätigt. Die 14 % dort erklären sich vermutlich durch verlorene Frames (ohne Reparatur 88 %) |
-| `0x27` | läuft mit 0x28 gleich, in Automatik 6 | gefahrene Lüfterstufe, in Automatik 1–3 nach Wochenprogramm (dort wird die Anlage über 0-10 V gesteuert) |
-| `0x08` | Ereignis, Werte 0/1/3 | Anlage an (1) / aus (0), Befehl dazu 0x07 |
-| `0x62` | bei Einstellungsänderung, Werte 11 und 12 | Vorschau der gerade eingestellten Stufe (`0B`/`0C`/`0D` = Stufe 1/2/3, `00` fertig) |
-| Master-Kennung | `SWZ0024B32B`, nicht am Bus | in 0x03 (`SWZ0024B32A` an dieser Anlage) |
-| Wochenprogramm | Bitreihenfolge und „aus“ offen | erste Viertelstunde in den unteren Bits, `00` = aus (durch Senden bestätigt) |
-| Schreiben | nicht versucht, Weg über ein zweites Bedienteil vorgeschlagen | im Fenster nach `01 FF 84 00` ohne Anmeldung, dazu `83` für den Komplett-Abzug |
+| Schreiben | nicht vorgesehen (reiner Exporter) | im Fenster nach `01 FF 84 00` ohne Anmeldung, dazu `83` für den Komplett-Abzug |
+| Frostschutzschwellen | 0x4A–0x4C je eine Schwelle pro Modus, ohne Zuordnung | 0x4A sicher, 0x4B eco, 0x4C Feuchte-WT (am Bedienteil geprüft) |
+| Filter-Reset | Mitschnitt vom Bedienteil (0x3D und 0x3E in einem Frame) | nachgebaut und geprüft; 0x3D allein ändert nur das Intervall |
+| Weitere Einstellwerte | gelesen | gesendet und geprüft: 0x3C, 0x41 (auch einzeln), 0x43, 0x47, 0x49, Stufe 1/3 |
+| Quittung | Zustellquittung | der Master fragt das Gerät ab, das im Abfragezyklus als nächstes dran ist (siehe Zustellquittung) |
+| Ausstattungsbits | Rest von 0x1B ungeklärt | 0x1B Bit 2 Bypass, 0x24 Bit 2 EWT-Klappe, 0x7F Defroster-Typ (setzen ohne Defroster: Störung C4) |
+| `0x08` = 3 | beim Anlauf, zusammen mit 0x1D = 3; im Betrieb alle 5 s mit 1 | noch nicht selbst gesehen; der Sensor „Rohwert 0x08“ und eine Log-Zeile je Änderung sollen es erfassen |
 
 Dort zusätzlich beschrieben: Beim Neustart fragt der Master die Adressen 02–0C je zweimal ab, dann folgt der
 Komplett-Abzug. Ein geordnetes Abschalten zeigt sich an 0x08 = 0 und 0x1D = 0.

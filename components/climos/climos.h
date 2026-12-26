@@ -133,6 +133,7 @@ class Climos : public Component, public uart::UARTDevice {
   void set_summer_threshold_sensor(sensor::Sensor *sensor) { summer_threshold_sensor_ = sensor; }
   void set_summer_min_outside_sensor(sensor::Sensor *sensor) { summer_min_outside_sensor_ = sensor; }
   void set_fan_level_raw_sensor(sensor::Sensor *sensor) { fan_level_raw_sensor_ = sensor; }
+  void set_system_on_raw_sensor(sensor::Sensor *sensor) { system_on_raw_sensor_ = sensor; }
   void set_summer_hysteresis_sensor(sensor::Sensor *sensor) { summer_hysteresis_sensor_ = sensor; }
   void set_error_code_sensor(sensor::Sensor *sensor) { error_code_sensor_ = sensor; }
   void set_stage_percent_sensor(uint8_t index, sensor::Sensor *sensor) { stage_percent_sensors_[index] = sensor; }
@@ -157,6 +158,7 @@ class Climos : public Component, public uart::UARTDevice {
   void handle_frame_(const uint8_t *frame, size_t size);
   void parse_records_(const uint8_t *payload, size_t size);
   void handle_object_(uint16_t id, const uint8_t *value, uint8_t length);
+  void log_unknown_change_(uint16_t id, const uint8_t *value, uint8_t length);
   void remember_setting_(uint16_t id, const uint8_t *value, uint8_t length);
   void setup_bit_capture_();
   void loop_bit_capture_();
@@ -310,6 +312,8 @@ class Climos : public Component, public uart::UARTDevice {
   uint32_t last_stats_time_{0};
   // Letzte Payload je Frame-Art, um nur Änderungen auf INFO zu loggen
   std::map<std::string, std::vector<uint8_t>> last_payloads_;
+  // Letzter Wert je noch nicht ausgewertetem Register, für die Log-Zeile bei Änderung
+  std::map<uint16_t, std::vector<uint8_t>> unknown_values_;
   sensor::Sensor *temperature_sensors_[NUM_TEMPERATURES]{};
   text_sensor::TextSensor *fan_stage_text_sensor_{nullptr};
   sensor::Sensor *filter_remaining_sensor_{nullptr};
@@ -329,6 +333,9 @@ class Climos : public Component, public uart::UARTDevice {
   sensor::Sensor *summer_threshold_sensor_{nullptr};
   sensor::Sensor *summer_min_outside_sensor_{nullptr};
   sensor::Sensor *fan_level_raw_sensor_{nullptr};
+  // Rohwert 0x08; system_on_raw_last_ = 0xFFFF bis zum ersten Empfang (für die Log-Zeile bei Änderung)
+  sensor::Sensor *system_on_raw_sensor_{nullptr};
+  uint16_t system_on_raw_last_{0xFFFF};
   sensor::Sensor *summer_hysteresis_sensor_{nullptr};
   sensor::Sensor *error_code_sensor_{nullptr};
   sensor::Sensor *stage_percent_sensors_[NUM_FAN_STAGES]{};
