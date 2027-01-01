@@ -58,7 +58,7 @@ select:
       if (!id(betriebsart).has_state())
         return {};
       const std::string &s = id(betriebsart).state;
-      if (s.rfind("Code", 0) == 0)
+      if (s.empty() || s.rfind("Code", 0) == 0)
         return {};
       return s;
     set_action:
@@ -637,7 +637,7 @@ climos:
     web_server:
       sorting_group_id: grp_betrieb
       sorting_weight: 80
-  # Anzahl der Befehle, die noch auf ein Sendefenster warten (ohne den gerade laufenden)
+  # Anzahl der offenen Befehle: der gerade laufende (vorgemerkt, gesendet, wartet auf Bestätigung) und die wartenden
   queue_length:
     name: "Senden Warteschlange"
     web_server:
@@ -688,7 +688,8 @@ climos:
     web_server:
       sorting_group_id: grp_temperaturen
       sorting_weight: 40
-  # Gefahrene Stufe (in Automatik die vom Programm gewählte), wird im Flash gehalten
+  # Gefahrene Stufe (in Automatik die vom Programm gewählte), wird im Flash gehalten. Betriebsart und
+  # Lüfterstufe bleiben leer, solange die Anlage aus ist (0x08 = 0)
   fan_stage:
     name: "Lüfterstufe"
     web_server:

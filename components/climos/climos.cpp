@@ -454,8 +454,10 @@ void Climos::loop() {
   loop_send_();
 
   // Länge der Warteschlange nur bei Änderung senden (deckt Einreihen, Abarbeiten und Leeren ab)
-  if (queue_length_sensor_ != nullptr && static_cast<int>(queue_.size()) != queue_length_published_) {
-    queue_length_published_ = static_cast<int>(queue_.size());
+  // Offene Befehle: der gerade laufende (vorgemerkt, gesendet, wartet auf Bestätigung) und die wartenden
+  const int open_requests = static_cast<int>(queue_.size()) + (engine_busy_() ? 1 : 0);
+  if (queue_length_sensor_ != nullptr && open_requests != queue_length_published_) {
+    queue_length_published_ = open_requests;
     queue_length_sensor_->publish_state(queue_length_published_);
   }
 
@@ -698,6 +700,20 @@ void Climos::log_unknown_change_(uint16_t id, const uint8_t *value, uint8_t leng
   }
 }
 
+// Betriebsart und Lüfterstufe: leer, solange die Anlage aus ist (0x08 = 0). Der Bus meldet dann weiter die
+// letzten Werte, die nichts mehr aussagen. Beim Einschalten erscheinen die gespeicherten Werte wieder.
+void Climos::publish_mode_sensors_() {
+  if (system_off_) {
+    publish_if_changed_(operating_mode_text_sensor_, std::string());
+    publish_if_changed_(fan_stage_text_sensor_, std::string());
+    return;
+  }
+  if (mode_known_)
+    publish_if_changed_(operating_mode_text_sensor_, mode_to_string_(current_mode_));
+  if (fan_stage_known_)
+    publish_if_changed_(fan_stage_text_sensor_, mode_to_string_(fan_stage_raw_));
+}
+
 void Climos::handle_object_(uint16_t id, const uint8_t *value, uint8_t length) {
   // Beim Senden beobachten: Betriebsart, Freigaben, t_som und Abschluss-Objekt
   if (id == OBJ_MODE || id == OBJ_MODE_FALLBACK || id == OBJ_FEATURES || id == OBJ_SUMMER_THRESHOLD ||
@@ -750,7 +766,9 @@ void Climos::handle_object_(uint16_t id, const uint8_t *value, uint8_t length) {
     case OBJ_FAN_STAGE:
       ESP_LOGI(TAG, "Lüfterstufe: %u", value[0]);
       // Gleiche Codes wie die Betriebsart; in Automatik steht hier die gefahrene Stufe
-      publish_if_changed_(fan_stage_text_sensor_, mode_to_string_(value[0]));
+      fan_stage_raw_ = value[0];
+      fan_stage_known_ = true;
+      publish_mode_sensors_();
       break;
     case OBJ_STATUS_1A:
       publish_if_changed_(status_1a_sensor_, value[0]);
@@ -767,6 +785,10 @@ void Climos::handle_object_(uint16_t id, const uint8_t *value, uint8_t length) {
       }
       publish_if_changed_(system_on_raw_sensor_, value[0]);
       publish_if_changed_(system_on_binary_sensor_, value[0] != 0);
+      if ((value[0] == 0) != system_off_) {
+        system_off_ = value[0] == 0;
+        publish_mode_sensors_();
+      }
       break;
     case OBJ_SUMMER_THRESHOLD:
       publish_if_changed_(summer_threshold_sensor_, static_cast<int16_t>(value[0] | (value[1] << 8)) / 10.0f);
@@ -835,7 +857,8 @@ void Climos::handle_object_(uint16_t id, const uint8_t *value, uint8_t length) {
       break;
     case OBJ_MODE:
       current_mode_ = value[0];
-      publish_if_changed_(operating_mode_text_sensor_, mode_to_string_(value[0]));
+      mode_known_ = true;
+      publish_mode_sensors_();
       break;
     case OBJ_BUS_VERSION: {
       char buf[16];

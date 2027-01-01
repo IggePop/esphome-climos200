@@ -222,6 +222,13 @@ class Climos : public Component, public uart::UARTDevice {
   uint32_t last_send_time_{0};
   bool has_sent_{false};
   uint8_t current_mode_{0};
+  // Rohwerte von 0x28 (Betriebsart) und 0x27 (gefahrene Stufe); bei ausgeschalteter Anlage (0x08 = 0)
+  // zeigen die Sensoren nichts, beim Einschalten wieder den letzten Wert vom Bus
+  uint8_t fan_stage_raw_{0};
+  bool mode_known_{false};
+  bool fan_stage_known_{false};
+  bool system_off_{false};
+  void publish_mode_sensors_();
   // Vorgemerktes Frame (höchstens eins)
   uint8_t pending_frame_[HEADER_SIZE + 0x7F]{};
   size_t pending_size_{0};

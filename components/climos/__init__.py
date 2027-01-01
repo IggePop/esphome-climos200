@@ -90,7 +90,7 @@ CONF_BOOST_DURATION = "boost_duration"
 CONF_AWAY_INTERVAL = "away_interval"
 # Frostschutzschwelle minimale Zulufttemperatur (0x47, 0,1 °C, Werkseinstellung 5,0 °C)
 CONF_FROST_MIN_SUPPLY = "frost_min_supply"
-# Anzahl der Anforderungen, die auf ein Sendefenster warten (ohne die gerade laufende)
+# Anzahl der offenen Anforderungen: die gerade laufende (vorgemerkt, gesendet, wartet auf Bestätigung) und die wartenden
 CONF_QUEUE_LENGTH = "queue_length"
 # Wochenprogramm je Tag (Objekte 0x64..0x78), nur im Komplett-Abzug
 SCHEDULE_KEYS = [
